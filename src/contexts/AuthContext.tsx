@@ -8,6 +8,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   isAuthenticated: boolean;
+  isReady: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -18,6 +19,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [token, setToken] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [userId, setUserId] = useState<number | null>(null);
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     const savedToken = localStorage.getItem("token");
@@ -28,42 +30,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setUserRole(savedRole);
       setUserId(Number(savedUserId));
     }
+    setIsReady(true);
   }, []);
 
   const login = async (email: string, password: string) => {
-    try {
-      const data = await api.auth.login(email, password);
-      const role = data.roles[0].replace("ROLE_", "");
-      
-      setToken(data.token);
-      setUserRole(role);
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("userRole", role);
-      localStorage.setItem("email", data.email);
-
-      // Fetch user ID based on role
-      let id: number | null = null;
-      if (role === "PATIENT") {
-        const patients = await api.patients.getAll(data.token);
-        const patient = patients.find((p: any) => p.email === data.email);
-        if (patient) id = patient.id;
-      } else if (role === "DOCTOR") {
-        const doctors = await api.doctors.getAll(data.token);
-        const doctor = doctors.find((d: any) => d.email === data.email);
-        if (doctor) id = doctor.id;
-      } else if (role === "ADMIN") {
-        const admins = await api.admins.getAll(data.token);
-        const admin = admins.find((a: any) => a.email === data.email);
-        if (admin) id = admin.id;
-      }
-      
-      if (id) {
-        setUserId(id);
-        localStorage.setItem("userId", id.toString());
-      }
-    } catch (error) {
-      throw error;
+    const data = await api.auth.login(email, password);
+    const role = data.roles[0].replace("ROLE_", "");
+    let id: number | null = null;
+    if (role === "PATIENT") {
+      const patients = await api.patients.getAll(data.token) as Array<{ id: number; email: string }>;
+      id = patients.find((patient) => patient.email === data.email)?.id ?? null;
+    } else if (role === "DOCTOR") {
+      const doctors = await api.doctors.getAll(data.token) as Array<{ id: number; email: string }>;
+      id = doctors.find((doctor) => doctor.email === data.email)?.id ?? null;
+    } else if (role === "ADMIN") {
+      const admins = await api.admins.getAll(data.token) as Array<{ id: number; email: string }>;
+      id = admins.find((admin) => admin.email === data.email)?.id ?? null;
     }
+    if (!id) throw new Error("Could not find the signed-in account record.");
+
+    setToken(data.token);
+    setUserRole(role);
+    setUserId(id);
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("userRole", role);
+    localStorage.setItem("email", data.email);
+    localStorage.setItem("userId", id.toString());
   };
 
   const logout = () => {
@@ -85,6 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         login,
         logout,
         isAuthenticated: !!token,
+        isReady,
       }}
     >
       {children}

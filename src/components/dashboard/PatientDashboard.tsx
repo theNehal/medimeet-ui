@@ -1,148 +1,79 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Calendar, LogOut, User } from "lucide-react";
-import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
 import { BookAppointmentDialog } from "@/components/appointments/BookAppointmentDialog";
+import { DashboardFrame, EmptyPanel, ErrorPanel, SectionHeading, StatCard, StatusBadge } from "@/components/shared/DashboardUI";
+import { CalendarDays, CalendarPlus, Clock3, UserRound } from "lucide-react";
+import { toast } from "sonner";
+
+interface Appointment {
+  id: number;
+  doctor?: { id: number; name: string; specialization?: string };
+  appointmentDate: string;
+  reason?: string;
+  status: string;
+}
+
+const formatDate = (value: string, options: Intl.DateTimeFormatOptions) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Date unavailable" : new Intl.DateTimeFormat(undefined, options).format(date);
+};
 
 const PatientDashboard = () => {
-  const { token, userId, logout } = useAuth();
-  const [appointments, setAppointments] = useState([]);
+  const { token, userId } = useAuth();
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
+  const [error, setError] = useState(false);
 
-  useEffect(() => {
-    if (token && userId) {
-      fetchAppointments();
-    }
+  const fetchAppointments = useCallback(async () => {
+    if (!token || !userId) { setLoading(false); setError(true); return; }
+    setLoading(true);
+    setError(false);
+    try {
+      const data = await api.appointments.getByPatient(userId, token);
+      setAppointments(data);
+    } catch {
+      setError(true);
+      toast.error("Could not load your appointments. Please try again.");
+    } finally { setLoading(false); }
   }, [token, userId]);
 
-  const fetchAppointments = async () => {
-    try {
-      const data = await api.appointments.getByPatient(userId!, token!);
-      setAppointments(data);
-    } catch (error) {
-      toast.error("Failed to load appointments");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => { void fetchAppointments(); }, [fetchAppointments]);
 
-  const handleLogout = () => {
-    logout();
-    navigate("/");
-  };
+  const upcomingAppointments = appointments.filter((appointment) => appointment.status !== "Cancelled" && new Date(appointment.appointmentDate).getTime() >= Date.now());
+  const nextAppointment = [...upcomingAppointments].sort((a, b) => new Date(a.appointmentDate).getTime() - new Date(b.appointmentDate).getTime())[0];
 
   return (
-    <div className="min-h-screen p-6">
-      <div className="max-w-7xl mx-auto space-y-8">
-        {/* Header */}
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-4xl font-bold">Patient Dashboard</h1>
-            <p className="text-muted-foreground mt-2">
-              Manage your appointments and health
-            </p>
-          </div>
-          <Button variant="outline" onClick={handleLogout}>
-            <LogOut className="mr-2 h-4 w-4" />
-            Logout
-          </Button>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="grid md:grid-cols-3 gap-6">
-          <BookAppointmentDialog onSuccess={fetchAppointments}>
-            <Card className="p-6 shadow-soft hover:shadow-medium transition-smooth cursor-pointer">
-              <div className="flex items-center space-x-4">
-                <div className="bg-medical-blue-light p-3 rounded-lg">
-                  <Calendar className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <h3 className="font-semibold">Book Appointment</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Find a doctor and schedule
-                  </p>
-                </div>
-              </div>
-            </Card>
-          </BookAppointmentDialog>
-
-          <Card className="p-6 shadow-soft hover:shadow-medium transition-smooth cursor-pointer">
-            <div className="flex items-center space-x-4">
-              <div className="bg-medical-green-light p-3 rounded-lg">
-                <User className="h-6 w-6 text-accent" />
-              </div>
-              <div>
-                <h3 className="font-semibold">My Profile</h3>
-                <p className="text-sm text-muted-foreground">
-                  Update your information
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-6 shadow-soft">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-primary">
-                {appointments.length}
-              </div>
-              <p className="text-sm text-muted-foreground mt-1">
-                Total Appointments
-              </p>
-            </div>
-          </Card>
-        </div>
-
-        {/* Appointments */}
-        <div>
-          <h2 className="text-2xl font-semibold mb-4">Your Appointments</h2>
-          {loading ? (
-            <p className="text-muted-foreground">Loading appointments...</p>
-          ) : appointments.length === 0 ? (
-            <Card className="p-8 text-center">
-              <p className="text-muted-foreground">
-                No appointments yet. Book your first appointment!
-              </p>
-            </Card>
-          ) : (
-            <div className="grid gap-4">
-              {appointments.map((apt: any) => (
-                <Card key={apt.id} className="p-6 shadow-soft">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h3 className="font-semibold text-lg">
-                        {apt.reason || "Checkup"}
-                      </h3>
-                      <p className="text-muted-foreground">
-                        Dr. {apt.doctor?.name}
-                      </p>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        {new Date(apt.appointmentDate).toLocaleString()}
-                      </p>
-                    </div>
-                    <span
-                      className={`px-3 py-1 rounded-full text-sm ${
-                        apt.status === "Confirmed"
-                          ? "bg-medical-green-light text-accent"
-                          : apt.status === "Pending"
-                          ? "bg-medical-blue-light text-primary"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {apt.status}
-                    </span>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-        </div>
+    <DashboardFrame roleLabel="Patient" title="Your care, at a glance" description="Keep track of upcoming visits and manage your appointment requests.">
+      <div className="mb-8 flex flex-col gap-4 rounded-3xl bg-gradient-to-r from-[#eaf4f2] via-white to-[#f3f6fa] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+        <div><p className="text-xs font-bold uppercase tracking-[.15em] text-primary">Your next step</p><h2 className="mt-2 text-xl font-bold sm:text-2xl">Ready to find care?</h2><p className="mt-1 max-w-lg text-sm text-muted-foreground">Browse available doctors and request a time that works for you.</p></div>
+        <BookAppointmentDialog onSuccess={fetchAppointments}><Button className="h-11 shrink-0 rounded-xl px-5 font-bold"><CalendarPlus className="mr-2 h-4 w-4" />Book an appointment</Button></BookAppointmentDialog>
       </div>
-    </div>
+
+      <div className="mb-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard label="All appointments" value={loading ? "—" : appointments.length} detail="Across your care history" icon={CalendarDays} />
+        <StatCard label="Upcoming visits" value={loading ? "—" : upcomingAppointments.length} detail="Requested or confirmed" icon={Clock3} tone="green" />
+        <Card className="flex items-center gap-4 rounded-2xl border-white p-5 shadow-soft sm:p-6"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-slate-100 text-slate-700"><UserRound className="h-5 w-5" /></span><div><p className="text-sm font-semibold">Patient account</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Your MediMeet account is ready to manage appointments.</p></div></Card>
+      </div>
+
+      <section>
+        <SectionHeading title="Your appointments" description="Review appointment times and the latest status." />
+        {loading ? <Card role="status" className="rounded-2xl border-slate-100 p-5 shadow-soft"><div className="animate-pulse space-y-4"><div className="h-4 w-40 rounded bg-muted" /><div className="h-3 w-64 rounded bg-muted" /><div className="h-3 w-44 rounded bg-muted" /></div><p className="sr-only">Loading your appointments…</p></Card> : error ? <ErrorPanel message="Your appointment list is temporarily unavailable." onRetry={() => void fetchAppointments()} /> : appointments.length === 0 ? <EmptyPanel title="No appointments yet" description="When you book a visit, its details and status will appear here." icon={CalendarDays} action={<BookAppointmentDialog onSuccess={fetchAppointments}><Button className="rounded-xl"><CalendarPlus className="mr-2 h-4 w-4" />Find a doctor</Button></BookAppointmentDialog>} /> : (
+          <div className="grid gap-3">
+            {[...appointments].sort((a, b) => new Date(b.appointmentDate).getTime() - new Date(a.appointmentDate).getTime()).map((appointment) => (
+              <Card key={appointment.id} className="rounded-2xl border-white p-5 shadow-soft transition-smooth hover:shadow-medium sm:p-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-4"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-secondary text-primary"><CalendarDays className="h-5 w-5" /></span><div><h3 className="font-bold">{appointment.reason || "General consultation"}</h3><p className="mt-1 text-sm text-muted-foreground">{appointment.doctor?.name ? `Dr. ${appointment.doctor.name}` : "Doctor details unavailable"}{appointment.doctor?.specialization ? ` · ${appointment.doctor.specialization}` : ""}</p><div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"><span>{formatDate(appointment.appointmentDate, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</span><span>{formatDate(appointment.appointmentDate, { hour: "numeric", minute: "2-digit" })}</span></div></div></div>
+                  <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end"><StatusBadge status={appointment.status} />{nextAppointment?.id === appointment.id && <span className="text-xs font-semibold text-primary">Next visit</span>}</div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+    </DashboardFrame>
   );
 };
 

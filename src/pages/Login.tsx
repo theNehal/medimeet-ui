@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card } from "@/components/ui/card";
+import { AuthLayout } from "@/components/shared/DashboardUI";
 import { toast } from "sonner";
-import { ArrowLeft } from "lucide-react";
+import { ArrowRight, LockKeyhole, Mail } from "lucide-react";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -18,85 +18,26 @@ const Login = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-
     try {
       await login(email, password);
-      toast.success("Login successful!");
+      toast.success("Welcome back. You’re signed in.");
       navigate("/dashboard");
-    } catch (error) {
-      toast.error("Invalid credentials. Please try again.");
+    } catch {
+      toast.error("We couldn’t sign you in. Check your details and try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-      <div className="w-full max-w-md">
-        <Button
-          variant="ghost"
-          asChild
-          className="mb-6"
-        >
-          <Link to="/">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Home
-          </Link>
-        </Button>
-
-        <Card className="p-8 shadow-large">
-          <div className="space-y-6">
-            <div className="text-center space-y-2">
-              <h1 className="text-3xl font-bold">Welcome Back</h1>
-              <p className="text-muted-foreground">
-                Sign in to your MediMeet account
-              </p>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={loading}
-              >
-                {loading ? "Signing in..." : "Sign In"}
-              </Button>
-            </form>
-
-            <div className="text-center text-sm text-muted-foreground">
-              Don't have an account?{" "}
-              <Link to="/register" className="text-primary hover:underline">
-                Sign up
-              </Link>
-            </div>
-          </div>
-        </Card>
-      </div>
-    </div>
+    <AuthLayout eyebrow="Welcome back" title="Sign in" description="Access your appointments and continue your care journey.">
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="space-y-2"><Label htmlFor="email">Email address</Label><div className="relative"><Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 rounded-xl pl-10" required /></div></div>
+        <div className="space-y-2"><Label htmlFor="password">Password</Label><div className="relative"><LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input id="password" type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 rounded-xl pl-10" required /></div></div>
+        <Button type="submit" className="h-12 w-full rounded-xl font-bold" disabled={loading}>{loading ? <><span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Signing in…</> : <>Sign in <ArrowRight className="ml-1 h-4 w-4" /></>}</Button>
+      </form>
+      <div className="mt-7 border-t pt-6 text-center text-sm text-muted-foreground">New to MediMeet? <Link to="/register" className="font-bold text-primary hover:underline">Create a patient account</Link></div>
+    </AuthLayout>
   );
 };
 
